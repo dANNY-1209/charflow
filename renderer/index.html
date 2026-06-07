@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: file: http://127.0.0.1:* http://localhost:*; style-src 'self' 'unsafe-inline';" />
+  <title>CharFlow</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <nav id="sidebar">
+      <div class="brand">CharFlow</div>
+      <button class="nav-btn active" data-page="settings">⚙️ 設定</button>
+      <button class="nav-btn" data-page="characters">🎭 角色庫</button>
+      <button class="nav-btn" data-page="workflows">🧩 Workflow</button>
+      <button class="nav-btn" data-page="story">📖 故事 / 生成</button>
+      <div class="spacer"></div>
+      <div id="status-bar">
+        <div class="dot" id="comfy-dot"></div><span id="comfy-status">ComfyUI?</span>
+        <div class="dot" id="ollama-dot"></div><span id="ollama-status">Ollama?</span>
+      </div>
+    </nav>
+
+    <main id="content">
+      <!-- ===== Settings ===== -->
+      <section id="page-settings" class="page active">
+        <h1>設定</h1>
+        <div class="card">
+          <label>ComfyUI 安裝路徑</label>
+          <div class="row">
+            <input id="comfyPath" type="text" placeholder="C:\Users\you\Documents\ComfyUI" />
+            <button id="pickComfyPath">瀏覽…</button>
+          </div>
+          <small>用來掃描既有的 LoRA / checkpoint 等模型。</small>
+        </div>
+        <div class="card">
+          <label>ComfyUI 伺服器網址</label>
+          <div class="row">
+            <input id="comfyUrl" type="text" placeholder="http://127.0.0.1:8188" />
+            <button id="testComfy">測試連線</button>
+            <span id="comfyTestResult" class="result"></span>
+          </div>
+        </div>
+        <div class="card">
+          <label>Ollama 網址 / 模型</label>
+          <div class="row">
+            <input id="ollamaUrl" type="text" placeholder="http://127.0.0.1:11434" />
+            <select id="ollamaModel" style="max-width:260px"></select>
+            <button id="testOllama">重新整理</button>
+          </div>
+          <small id="ollamaModels"></small>
+          <div id="ollamaInstallHint" class="install-hint" style="display:none">
+            偵測不到 Ollama。請先安裝（裝完會自動在背景啟動）：
+            <a href="#" id="lnkInstallOllama" class="link">↓ 前往安裝 Ollama</a>
+            <span class="sep">·</span>
+            <a href="#" id="lnkOllamaDocs" class="link">安裝說明</a>
+          </div>
+        </div>
+        <div class="card">
+          <label>下載 / 管理模型（透過 Ollama，需先安裝並啟動 Ollama）</label>
+          <div class="row">
+            <input id="pullName" type="text" placeholder="qwen3.6:35b-a3b" class="grow" />
+            <button id="btnPull" class="primary">下載模型</button>
+            <button id="btnCancelPull" class="danger" style="display:none">取消</button>
+          </div>
+          <div class="progress" id="pullProgressWrap" style="display:none"><div id="pullBar"></div></div>
+          <small id="pullStatus"></small>
+          <small>常用：<code>qwen3.6:35b-a3b</code>（約 24GB，MoE 35B/3B active）。下載完記得把上面「模型」欄位設成同一個 tag。</small>
+        </div>
+        <div class="card">
+          <label>VRAM 管理</label>
+          <label class="checkrow"><input type="checkbox" id="unloadToggle" /> 開始生成圖片前，自動卸載 LLM 釋放 VRAM（推薦，避免與 ComfyUI 搶顯存）</label>
+          <div class="row">
+            <button id="btnUnload">立即卸載 LLM（釋放 VRAM）</button>
+            <span id="unloadResult" class="result"></span>
+          </div>
+          <small>產 prompt 時 LLM 才會載入；跑圖時用不到。勾選後按「② 開始生成圖片」會先把模型踢出 VRAM 再排隊。</small>
+        </div>
+        <div class="card">
+          <label>輸出資料夾</label>
+          <div class="row">
+            <input id="outputDir" type="text" placeholder="D:\CharFlow\output" />
+            <button id="pickOutputDir">瀏覽…</button>
+          </div>
+          <small>生成的圖會依「專案 / 場景」分資料夾存到這裡。</small>
+        </div>
+        <div class="card">
+          <label>固定負向 prompt（預設，角色可覆寫）</label>
+          <textarea id="defaultNegative" rows="3"></textarea>
+        </div>
+        <div class="row">
+          <button id="saveSettings" class="primary">儲存設定</button>
+          <span id="settingsSaved" class="result"></span>
+        </div>
+      </section>
+
+      <!-- ===== Characters ===== -->
+      <section id="page-characters" class="page">
+        <h1>角色庫</h1>
+        <p class="hint">把「一個 LoRA + 一組固定角色 prompt」綁成角色，存一次下次直接選用。</p>
+        <div class="split">
+          <div class="list-col">
+            <button id="newCharacter" class="primary block">＋ 新增角色</button>
+            <div id="characterList" class="item-list"></div>
+          </div>
+          <div class="form-col card" id="characterForm" style="display:none">
+            <label>角色名稱</label>
+            <input id="ch-name" type="text" />
+            <label>LoRA</label>
+            <select id="ch-lora"></select>
+            <div class="row">
+              <div><label>strength_model</label><input id="ch-sm" type="number" step="0.05" value="1.0" /></div>
+              <div><label>strength_clip</label><input id="ch-sc" type="number" step="0.05" value="1.0" /></div>
+            </div>
+            <label>觸發詞 / 基礎識別 tags（每次都會自動加在最前）</label>
+            <input id="ch-trigger" type="text" placeholder="e.g. 1girl, mychar, long hair, blue eyes" />
+            <label>固定外觀識別（只放「不變」的特徵：髮色/瞳色/髮型/臉/體型。⚠️ 不要放衣服！衣服交給場景）</label>
+            <textarea id="ch-appearance" rows="3" placeholder="e.g. silver hair, twin tails, blue eyes, fair skin, slim"></textarea>
+            <label>原始 / 預設服裝（LLM 會在合適場景沿用，例如出場、回家、道別；不會硬塞每一格）</label>
+            <textarea id="ch-defaultOutfit" rows="2" placeholder="e.g. off-shoulder black top, plaid skirt, cat ear hat, belt"></textarea>
+            <label>此角色專用負向 prompt（留空則用設定的預設）</label>
+            <textarea id="ch-negative" rows="2"></textarea>
+            <div class="row">
+              <button id="saveCharacter" class="primary">儲存角色</button>
+              <button id="deleteCharacter" class="danger">刪除</button>
+              <span id="characterSaved" class="result"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Workflows ===== -->
+      <section id="page-workflows" class="page">
+        <h1>Workflow</h1>
+        <p class="hint">
+          只吃 ComfyUI 的 <b>API 格式</b>。在 ComfyUI 開 Dev mode → 選單「Save (API Format)」匯出，再從這裡匯入。
+        </p>
+        <div class="row">
+          <button id="importWorkflow" class="primary">＋ 匯入 workflow (API JSON)</button>
+          <span id="importResult" class="result"></span>
+        </div>
+        <div class="split">
+          <div class="list-col">
+            <div id="workflowList" class="item-list"></div>
+          </div>
+          <div class="form-col card" id="workflowForm" style="display:none">
+            <h3 id="wf-name"></h3>
+            <p class="hint">自動偵測到的節點對應，可手動覆寫。LLM 產的 prompt 會塞進「正向節點」。</p>
+            <label>正向 prompt 節點</label>
+            <select id="wf-positive"></select>
+            <label>負向 prompt 節點</label>
+            <select id="wf-negative"></select>
+            <label>Seed 節點</label>
+            <select id="wf-seed"></select>
+            <label>LoRA 套用方式</label>
+            <div id="wf-lora-info" class="lora-info"></div>
+            <label>進階：節點參數覆寫（每次生成都套用，例如 HighresFix 的 ImageMaskSwitch select=2、steps、cfg、denoise）</label>
+            <div id="wf-overrides"></div>
+            <button id="addOverride">＋ 新增覆寫</button>
+            <div class="row">
+              <button id="reDetect">重新自動偵測</button>
+              <button id="saveMapping" class="primary">儲存對應</button>
+              <button id="deleteWorkflow" class="danger">刪除</button>
+              <span id="mappingSaved" class="result"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Story / Generate ===== -->
+      <section id="page-story" class="page">
+        <h1>故事 / 生成</h1>
+        <div class="card">
+          <div class="row">
+            <div class="grow">
+              <label>角色</label>
+              <select id="st-character"></select>
+            </div>
+            <div class="grow">
+              <label>Workflow</label>
+              <select id="st-workflow"></select>
+            </div>
+          </div>
+          <label>故事訴求</label>
+          <textarea id="st-premise" rows="4" placeholder="例如：跟角色第一次見面，然後一起約會出去玩…"></textarea>
+          <div class="row">
+            <div><label id="st-scenes-label">場景數</label><input id="st-scenes" type="number" min="1" max="40" value="10" /></div>
+            <div><label>每場景張數</label><input id="st-per" type="number" min="1" max="20" value="4" /></div>
+            <div class="grow"></div>
+            <button id="genStory" class="primary">＋ 產生新場景組</button>
+            <button id="cancelStory" class="danger" style="display:none">中斷</button>
+          </div>
+          <label class="checkrow"><input type="checkbox" id="st-auto" /> 自動決定場景數（LLM 依劇情自己決定，上限＝左邊「場景數」）</label>
+          <label class="checkrow"><input type="checkbox" id="st-companion" /> 允許雙人 / 對手戲（成人場景；關閉＝只畫主角 solo，並過濾第二人 tag）</label>
+          <div id="storyStatus" class="status-line" style="display:none"></div>
+          <div id="storyStream" class="stream" style="display:none"></div>
+        </div>
+
+        <div class="card">
+          <h3>場景組列表</h3>
+          <p class="hint">每個場景組獨立保存。點標題展開可編輯場景、重新生成 prompt，或開始生成圖片。新產的不會蓋掉舊的。</p>
+          <div id="jobList"></div>
+        </div>
+
+        <div id="genProgress" class="card" style="display:none">
+          <div class="row"><h3 id="genTitle" class="grow">生成進度</h3><span id="genCounter"></span><button id="cancelGen" class="danger" style="display:none">取消</button></div>
+          <div class="progress"><div id="genBar"></div></div>
+          <div id="genLog" class="stream"></div>
+          <div id="gallery" class="gallery"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
