@@ -224,7 +224,7 @@ handle('story:generate', async (params) => {
       character: params.character,
       allowCompanion: params.allowCompanion,
       autoScenes: params.autoScenes,
-      extraInstructions: params.extraInstructions,
+      extraInstructions: params.useGlobalExtra ? s.globalExtraInstructions || '' : '',
       onProgress: (chunk) => send('story:progress', chunk),
       signal: storyAbort.signal,
     });

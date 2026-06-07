@@ -16,6 +16,7 @@ const DEFAULT_SETTINGS = {
   defaultNegative:
     'worst quality, low quality, bad quality, lowres, jpeg artifacts, bad anatomy, ' +
     'bad hands, extra fingers, missing fingers, watermark, signature, text',
+  globalExtraInstructions: '', // shared extra LLM instructions; jobs opt in via a checkbox
 };
 
 function init(dataDir) {

@@ -47,6 +47,7 @@ async function loadSettings() {
   await populateModels(state.settings.ollamaModel);
   $('#outputDir').value = state.settings.outputDir || '';
   $('#defaultNegative').value = state.settings.defaultNegative || '';
+  $('#globalExtra').value = state.settings.globalExtraInstructions || '';
   $('#unloadToggle').checked = state.settings.unloadLlmBeforeGenerate !== false;
 }
 
@@ -68,6 +69,7 @@ $('#saveSettings').addEventListener('click', async () => {
       ollamaModel: $('#ollamaModel').value.trim(),
       outputDir: $('#outputDir').value.trim(),
       defaultNegative: $('#defaultNegative').value,
+      globalExtraInstructions: $('#globalExtra').value,
       unloadLlmBeforeGenerate: $('#unloadToggle').checked,
     })
   );
@@ -522,13 +524,13 @@ $('#genStory').addEventListener('click', async () => {
   const perScene = parseInt($('#st-per').value, 10);
   const allowCompanion = $('#st-companion').checked;
   const autoScenes = $('#st-auto').checked;
-  const extraInstructions = $('#st-extra').value.trim();
+  const useGlobalExtra = $('#st-useExtra').checked;
 
   const btn = $('#genStory');
   btn.disabled = true;
   btn.textContent = '產生中…';
   startStoryStatus('（新場景組）');
-  const r = await window.api.generateStory({ premise, sceneCount, perScene, character: charById(characterId), allowCompanion, autoScenes, extraInstructions });
+  const r = await window.api.generateStory({ premise, sceneCount, perScene, character: charById(characterId), allowCompanion, autoScenes, useGlobalExtra });
   btn.disabled = false;
   btn.textContent = '＋ 產生新場景組';
   const sec = ((performance.now() - storyStart) / 1000).toFixed(0);
@@ -545,7 +547,7 @@ $('#genStory').addEventListener('click', async () => {
       perScene,
       allowCompanion,
       autoScenes,
-      extraInstructions,
+      useGlobalExtra,
       scenes: r.data,
       status: 'draft',
     })
@@ -566,7 +568,7 @@ async function regenJob(id) {
     character: charById(job.characterId),
     allowCompanion: job.allowCompanion,
     autoScenes: job.autoScenes,
-    extraInstructions: job.extraInstructions,
+    useGlobalExtra: job.useGlobalExtra,
   });
   const sec = ((performance.now() - storyStart) / 1000).toFixed(0);
   if (!r.ok) return stopStoryStatus('✗ 失敗（' + sec + 's）：' + r.error);
@@ -621,13 +623,15 @@ function renderJobs() {
         await window.api.saveProject(job);
       });
       edit.append(pTa);
-      edit.append(el('label', {}, '額外指令（選填）'));
-      const exTa = el('textarea', { rows: 2, value: job.extraInstructions || '' });
-      exTa.addEventListener('change', async () => {
-        job.extraInstructions = exTa.value;
+      const exRow = el('label', { className: 'checkrow' });
+      const exCb = el('input', { type: 'checkbox' });
+      exCb.checked = job.useGlobalExtra !== false;
+      exCb.addEventListener('change', async () => {
+        job.useGlobalExtra = exCb.checked;
         await window.api.saveProject(job);
       });
-      edit.append(exTa);
+      exRow.append(exCb, document.createTextNode(' 套用設定頁的「全域額外指令」'));
+      edit.append(exRow);
       const nums = el('div', { className: 'row' });
       const d1 = el('div');
       d1.append(el('label', {}, '場景數'));
