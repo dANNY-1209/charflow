@@ -522,12 +522,13 @@ $('#genStory').addEventListener('click', async () => {
   const perScene = parseInt($('#st-per').value, 10);
   const allowCompanion = $('#st-companion').checked;
   const autoScenes = $('#st-auto').checked;
+  const extraInstructions = $('#st-extra').value.trim();
 
   const btn = $('#genStory');
   btn.disabled = true;
   btn.textContent = '產生中…';
   startStoryStatus('（新場景組）');
-  const r = await window.api.generateStory({ premise, sceneCount, perScene, character: charById(characterId), allowCompanion, autoScenes });
+  const r = await window.api.generateStory({ premise, sceneCount, perScene, character: charById(characterId), allowCompanion, autoScenes, extraInstructions });
   btn.disabled = false;
   btn.textContent = '＋ 產生新場景組';
   const sec = ((performance.now() - storyStart) / 1000).toFixed(0);
@@ -544,6 +545,7 @@ $('#genStory').addEventListener('click', async () => {
       perScene,
       allowCompanion,
       autoScenes,
+      extraInstructions,
       scenes: r.data,
       status: 'draft',
     })
@@ -564,6 +566,7 @@ async function regenJob(id) {
     character: charById(job.characterId),
     allowCompanion: job.allowCompanion,
     autoScenes: job.autoScenes,
+    extraInstructions: job.extraInstructions,
   });
   const sec = ((performance.now() - storyStart) / 1000).toFixed(0);
   if (!r.ok) return stopStoryStatus('✗ 失敗（' + sec + 's）：' + r.error);
@@ -618,6 +621,13 @@ function renderJobs() {
         await window.api.saveProject(job);
       });
       edit.append(pTa);
+      edit.append(el('label', {}, '額外指令（選填）'));
+      const exTa = el('textarea', { rows: 2, value: job.extraInstructions || '' });
+      exTa.addEventListener('change', async () => {
+        job.extraInstructions = exTa.value;
+        await window.api.saveProject(job);
+      });
+      edit.append(exTa);
       const nums = el('div', { className: 'row' });
       const d1 = el('div');
       d1.append(el('label', {}, '場景數'));

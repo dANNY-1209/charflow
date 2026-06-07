@@ -184,9 +184,13 @@ function planSchema(minBeats, maxBeats) {
   };
 }
 
-function buildPlanPrompt({ premise, character, minBeats, maxBeats, exact, allowCompanion }) {
+function buildPlanPrompt({ premise, character, minBeats, maxBeats, exact, allowCompanion, extraInstructions }) {
   const lines = [];
   lines.push(`PREMISE / 訴求:\n${premise}`);
+  if (extraInstructions && extraInstructions.trim()) {
+    lines.push('');
+    lines.push(`ADDITIONAL USER INSTRUCTIONS (must follow throughout): ${extraInstructions.trim()}`);
+  }
   lines.push('');
   if (exact) {
     lines.push(`Plan a storyboard of EXACTLY ${maxBeats} scenes in CHRONOLOGICAL order that fully covers the premise from beginning to end.`);
@@ -215,13 +219,13 @@ function buildPlanPrompt({ premise, character, minBeats, maxBeats, exact, allowC
   return lines.join('\n');
 }
 
-async function planStory({ ollamaUrl, model, premise, character, minBeats, maxBeats, exact, allowCompanion, onProgress, signal }) {
+async function planStory({ ollamaUrl, model, premise, character, minBeats, maxBeats, exact, allowCompanion, extraInstructions, onProgress, signal }) {
   const numCtx = Math.min(16384, 2048 + maxBeats * 140);
   const body = {
     model: model || 'qwen3',
     messages: [
       { role: 'system', content: 'You are a storyboard director. Plan a chronological, well-paced scene list that covers the whole premise, conclusion only at the end. Output strict JSON.' },
-      { role: 'user', content: buildPlanPrompt({ premise, character, minBeats, maxBeats, exact, allowCompanion }) },
+      { role: 'user', content: buildPlanPrompt({ premise, character, minBeats, maxBeats, exact, allowCompanion, extraInstructions }) },
     ],
     stream: true,
     format: planSchema(minBeats, maxBeats),
@@ -234,9 +238,12 @@ async function planStory({ ollamaUrl, model, premise, character, minBeats, maxBe
 }
 
 // ---- expansion stage: turn the planned beats of this batch into full tag scenes ----
-function buildBatchUserPrompt({ premise, character, count, start, n, storyArc, prevSummary, beats, allowCompanion, priorTitles }) {
+function buildBatchUserPrompt({ premise, character, count, start, n, storyArc, prevSummary, beats, allowCompanion, priorTitles, extraInstructions }) {
   const lines = [];
   lines.push(`PREMISE / 訴求:\n${premise}`);
+  if (extraInstructions && extraInstructions.trim()) {
+    lines.push(`ADDITIONAL USER INSTRUCTIONS (must follow in every scene): ${extraInstructions.trim()}`);
+  }
   lines.push('');
   lines.push(`This is a ${count}-scene storyboard. Expand the beats below into full tag scenes, IN ORDER, exactly one scene object per beat. Follow each beat faithfully; do NOT skip ahead, regress, or merge beats.`);
   if (storyArc) lines.push(`STORY ARC: ${storyArc}`);
@@ -409,7 +416,7 @@ async function expandBatch({ ollamaUrl, body, n, allowCompanion, onProgress, sig
 
 // ① plan the whole story (ordering/pacing) → ② expand each batch following the plan,
 // with validate→repair. Plan-first stops the model concluding early then regressing.
-async function generateScenes({ ollamaUrl, model, premise, sceneCount, perScene, character, allowCompanion, autoScenes, onProgress, signal }) {
+async function generateScenes({ ollamaUrl, model, premise, sceneCount, perScene, character, allowCompanion, autoScenes, extraInstructions, onProgress, signal }) {
   if (!premise || !String(premise).trim()) throw new Error('請先輸入故事訴求');
   const cap = Math.max(1, parseInt(sceneCount, 10) || 1); // user's number = exact count, or the auto-mode upper bound
   let count = cap;
@@ -435,6 +442,7 @@ async function generateScenes({ ollamaUrl, model, premise, sceneCount, perScene,
       maxBeats: cap,
       exact: !autoScenes,
       allowCompanion,
+      extraInstructions,
       onProgress,
       signal,
     });
@@ -458,7 +466,7 @@ async function generateScenes({ ollamaUrl, model, premise, sceneCount, perScene,
       model: model || 'qwen3',
       messages: [
         { role: 'system', content: buildSystemPrompt(allowCompanion) },
-        { role: 'user', content: buildBatchUserPrompt({ premise, character, count, start, n, storyArc: plan.storyArc, prevSummary, beats: batchBeats, allowCompanion, priorTitles: priorTitles.slice() }) },
+        { role: 'user', content: buildBatchUserPrompt({ premise, character, count, start, n, storyArc: plan.storyArc, prevSummary, beats: batchBeats, allowCompanion, priorTitles: priorTitles.slice(), extraInstructions }) },
       ],
       stream: true,
       format: sceneSchema(n, false),
